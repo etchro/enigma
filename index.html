@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enigma</title>
+<style>
+  :root {
+    --bg: #0c0c0e;
+    --panel: #141417;
+    --line: #26262b;
+    --text: #ececef;
+    --muted: #8a8a93;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  aside {
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    padding: 36px 30px;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    overflow-y: auto;
+  }
+  h1 { margin: 0; font: 400 28px/1 "Iowan Old Style", "Palatino", Georgia, serif; letter-spacing: .01em; }
+
+  .group { display: flex; flex-direction: column; gap: 18px; }
+  .group-title {
+    font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted);
+    padding-bottom: 10px; border-bottom: 1px solid var(--line);
+  }
+
+  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .preset {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    background: none; border: 1px solid var(--line); border-radius: 10px; padding: 8px 0 7px;
+    color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; transition: border-color .15s, color .15s;
+  }
+  .preset:hover { color: var(--text); }
+  .preset.on { border-color: var(--muted); color: var(--text); }
+  .preset canvas { width: 44px; height: 44px; border-radius: 50%; }
+
+  .ghost {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    background: none; border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+    color: var(--text); font: inherit; cursor: pointer; transition: border-color .15s;
+  }
+  .ghost:hover { border-color: var(--muted); }
+  .ghost kbd { font: 10px/1 inherit; font-family: inherit; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; }
+
+  .field { display: flex; flex-direction: column; gap: 9px; }
+  .field-head { display: flex; justify-content: space-between; }
+  .field-head output { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; background: transparent; margin: 0; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 1px; background: var(--line); }
+  input[type=range]::-moz-range-track { height: 1px; background: var(--line); }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 12px; height: 12px; margin-top: -5.5px;
+    border-radius: 50%; background: var(--text); border: none; transition: transform .15s;
+  }
+  input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--text); border: none; }
+  input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.25); }
+
+  .accent-row { display: flex; align-items: center; gap: 14px; }
+  .accent-row .field { flex: 1; }
+  .swatch input {
+    -webkit-appearance: none; appearance: none; width: 40px; height: 40px; border-radius: 50%;
+    padding: 0; cursor: pointer; border: 1px solid var(--line); background: none; display: block;
+  }
+  .swatch input::-webkit-color-swatch-wrapper { padding: 3px; }
+  .swatch input::-webkit-color-swatch { border: none; border-radius: 50%; }
+  .swatch input::-moz-color-swatch { border: none; border-radius: 50%; }
+  .palette { display: flex; height: 6px; border-radius: 3px; overflow: hidden; }
+  .palette span { flex: 1; }
+
+  .toggle { display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+  .toggle input { display: none; }
+  .toggle i { width: 30px; height: 18px; border-radius: 9px; background: var(--line); position: relative; transition: background .2s; }
+  .toggle i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); transition: transform .2s, background .2s; }
+  .toggle input:checked + i { background: #3a3a42; }
+  .toggle input:checked + i::after { transform: translateX(12px); background: var(--text); }
+
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { background: none; border: none; color: var(--muted); padding: 8px 0; font: inherit; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { color: var(--text); background: #1d1d21; }
+
+  .export { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+  #save {
+    background: var(--text); color: var(--bg); border: none; border-radius: 8px; padding: 12px;
+    font: 500 13px/1 -apple-system, BlinkMacSystemFont, "Inter", sans-serif; cursor: pointer; transition: opacity .15s;
+  }
+  #save:hover { opacity: .85; }
+
+  main { display: grid; place-items: center; padding: 40px; min-width: 0; }
+  #c {
+    width: min(100%, calc(100vh - 80px)); aspect-ratio: 1; border-radius: 4px;
+    box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.04);
+  }
+  .seed { display: flex; flex-direction: column; gap: 10px; }
+  .seed input {
+    width: 100%; background: none; border: none; border-bottom: 1px solid var(--line);
+    color: var(--text); font: 400 22px/1.2 "Iowan Old Style", "Palatino", Georgia, serif;
+    padding: 6px 0 10px; outline: none; transition: border-color .2s;
+  }
+  .seed input::placeholder { color: #4a4a52; }
+  .seed input:focus { border-color: var(--muted); }
+  .seed .palette { height: 10px; border-radius: 5px; }
+  .hint { font-size: 11px; color: var(--muted); margin-top: -10px; }
+  .hint.warn { color: #e0a54b; }
+  output.warn { color: #e0a54b !important; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Enigma</h1>
+
+  <div class="seed">
+    <div class="group-title">Your name</div>
+    <input id="seed" type="text" placeholder="Type a name…" autocomplete="off" spellcheck="false">
+    <div class="palette" id="seedPalette"></div>
+  </div>
+
+  <div class="group">
+    <div class="group-title">Presets</div>
+    <div class="presets" id="presets"></div>
+    <button class="ghost" id="gen">Generate <kbd>Space</kbd></button>
+  </div>
+
+  <div class="group">
+    <div class="group-title">Viewing</div>
+    <div class="seg" id="fovSeg">
+      <button data-v="16">Laptop</button>
+      <button data-v="24">Monitor</button>
+      <button data-v="36">Projector</button>
+    </div>
+    <div class="hint" id="fovHint"></div>
+  </div>
+
+  <div class="group">
+    <div class="group-title">Color</div>
+    <div class="accent-row">
+      <label class="swatch"><input id="accent" type="color"></label>
+      <div class="field"><div class="field-head"><span>Hue drift</span><output id="driftV"></output></div><input id="drift" type="range" min="-180" max="180" step="5" value="80"></div>
+    </div>
+    <div class="palette" id="palette"></div>
+    <div class="seg" id="groundSeg">
+      <button data-v="paper" class="on">Paper</button>
+      <button data-v="night">Night</button>
+    </div>
+    <label class="toggle"><span>Fixation point</span><input id="fix" type="checkbox"><i></i></label>
+  </div>
+
+  <div class="group">
+    <div class="group-title">Rays</div>
+    <div class="field"><div class="field-head"><span>Count</span><output id="raysV"></output></div><input id="rays" type="range" min="40" max="360" step="4" value="100"></div>
+    <div class="field"><div class="field-head"><span>Line weight</span><output id="dutyV"></output></div><input id="duty" type="range" min="0.2" max="0.6" step="0.01" value="0.35"></div>
+    <div class="hint" id="rayHint"></div>
+  </div>
+
+  <div class="group">
+    <div class="group-title">Rings</div>
+    <div class="field"><div class="field-head"><span>Count</span><output id="ringsV"></output></div><input id="rings" type="range" min="1" max="8" value="3"></div>
+    <div class="field"><div class="field-head"><span>Width</span><output id="widthV"></output></div><input id="width" type="range" min="10" max="120" step="1" value="34"></div>
+    <div class="field"><div class="field-head"><span>Ray band</span><output id="gapV"></output></div><input id="gap" type="range" min="0.5" max="5" step="0.1" value="2"></div>
+    <div class="field"><div class="field-head"><span>Center disc</span><output id="dotV"></output></div><input id="dot" type="range" min="0" max="4" step="0.1" value="1"></div>
+    <div class="field"><div class="field-head"><span>Hue blend</span><output id="blendV"></output></div><input id="blend" type="range" min="0" max="60" step="1" value="20"></div>
+  </div>
+
+  <div class="export">
+    <div class="group-title">Export</div>
+    <div class="seg" id="res">
+      <button data-px="720">SD</button>
+      <button data-px="1080" class="on">HD</button>
+      <button data-px="2160">4K</button>
+    </div>
+    <button id="save">Download PNG</button>
+  </div>
+</aside>
+
+<main><canvas id="c"></canvas></main>
+
+<script>
+/*
+  Tuning follows Kumar & Glaser (2006, PNAS), who measured what drives Enigma's illusory motion.
+  The rules depend on visual angle, so geometry is set in degrees for a chosen viewing setup:
+   - Ring (channel) width 15–60′, strongest near 34′. Under 15′ or over 3° it mostly vanishes.
+   - Rays must extend ≥2° on both sides of a ring, so ray bands between rings are ≥2° deep.
+   - Spokes: about 3× as far apart as they are wide (~33% dark), each no wider than ~15′.
+   - Maximum luminance contrast between spokes and ground.
+   - Rings uniform: lightness steps or contrast inside a ring suppress the motion. Hue can vary
+     at constant lightness. Ring lightness matches the average of the rays.
+   - Rays meet rings at 90°. A radial layout does this automatically.
+*/
+
+// ---------- OKLCH color ----------
+const toLin = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+const toSrgb = c => c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
+const inGamut = rgb => rgb.every(c => c >= -1e-4 && c <= 1 + 1e-4);
+
+function oklchToLin(L, C, h) {
+  const a = C * Math.cos(h * Math.PI / 180), b = C * Math.sin(h * Math.PI / 180);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3;
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+         -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+         -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
+}
+function hexToOklch(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => toLin(parseInt(hex.slice(i, i + 2), 16) / 255));
+  const l = Math.cbrt(0.4122214708 * r + 0.5363711935 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+  return [L, Math.hypot(A, B), (Math.atan2(B, A) * 180 / Math.PI + 360) % 360];
+}
+// OKLCH -> hex, reducing chroma (never lightness) until it fits in sRGB.
+function oklch(L, C, h) {
+  let rgb = oklchToLin(L, C, h);
+  if (!inGamut(rgb)) {
+    let lo = 0, hi = C;
+    for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; inGamut(oklchToLin(L, m, h)) ? lo = m : hi = m; }
+    rgb = oklchToLin(L, lo, h);
+  }
+  return '#' + rgb.map(c => Math.round(toSrgb(Math.min(1, Math.max(0, c))) * 255).toString(16).padStart(2, '0')).join('');
+}
+
+// ---------- Procedural palette from one accent color ----------
+function palette(p) {
+  const [, C, h] = hexToOklch(p.accent);
+  const night = p.ground === 'night', tint = Math.min(1, C / 0.05);
+  const darkL = 0.16, lightL = 0.97; // near-max contrast for the spokes
+  const dark = oklch(darkL, 0.01 * tint, h), light = oklch(lightL, 0.008 * tint, h);
+  const ray = night ? light : dark, bg = night ? dark : light;
+  const rayL = night ? lightL : darkL, bgL = night ? darkL : lightL;
+  const ringL = p.duty * rayL + (1 - p.duty) * bgL; // match the rays' mean lightness
+  const n = p.rings;
+  const hueAt = i => h + (n > 1 ? p.drift * i / (n - 1) : 0);
+  const rings = Array.from({ length: n }, (_, i) => oklch(ringL, C, hueAt(i)));
+  const disc = oklch(night ? 0.8 : 0.62, C * 1.3, h - 20);
+  return { ray, bg, rings, disc, ringL, C, hueAt };
+}
+
+// ---------- Geometry (degrees of visual angle) ----------
+function ringRadii(p) {
+  const out = [];
+  let edge = p.dot;
+  for (let i = 0; i < p.rings; i++) {
+    const a = edge + p.gap, b = a + p.width / 60;
+    out.push([a, b]);
+    edge = b;
+  }
+  return out;
+}
+// How many rings fit inside the image while keeping ≥2° of rays outside the last one.
+function ringsThatFit(p) {
+  const half = p.fov / 2;
+  let n = 0, edge = p.dot;
+  while (n < 8) { const b = edge + p.gap + p.width / 60; if (b + 1 > half * 1.1) break; edge = b; n++; } // keep rays beyond the last ring
+  return Math.max(1, n);
+}
+// Ray count that keeps each spoke ≈8′ wide at the outermost ring.
+function suggestedRays(p) {
+  const radii = ringRadii(p), r = radii.length ? radii[radii.length - 1][1] : p.fov / 2;
+  return Math.max(40, Math.min(360, Math.round((2 * Math.PI * r * 60 * p.duty) / 8 / 4) * 4));
+}
+const spokeArcmin = (p, rDeg) => (2 * Math.PI * rDeg * 60 * p.duty) / p.rays;
+
+// ---------- Render (S px ↔ fov degrees) ----------
+function render(ctx, S, p) {
+  const c = S / 2, px = S / p.fov, pal = palette(p);
+
+  ctx.fillStyle = pal.bg;
+  ctx.fillRect(0, 0, S, S);
+
+  const period = (2 * Math.PI) / p.rays, reach = S;
+  ctx.fillStyle = pal.ray;
+  ctx.beginPath();
+  for (let i = 0; i < p.rays; i++) {
+    const a = i * period - Math.PI / 2;
+    ctx.moveTo(c, c);
+    ctx.arc(c, c, reach, a, a + period * p.duty);
+    ctx.closePath();
+  }
+  ctx.fill();
+
+  ringRadii(p).forEach(([a, b], i) => {
+    const hue = pal.hueAt(i);
+    const g = ctx.createRadialGradient(c, c, a * px, c, c, b * px);
+    g.addColorStop(0, oklch(pal.ringL, pal.C, hue - p.blend / 2));
+    g.addColorStop(1, oklch(pal.ringL, pal.C, hue + p.blend / 2));
+    ctx.beginPath();
+    ctx.arc(c, c, b * px, 0, 2 * Math.PI);
+    ctx.arc(c, c, a * px, 0, 2 * Math.PI, true);
+    ctx.fillStyle = g;
+    ctx.fill();
+  });
+
+  if (p.dot > 0) {
+    ctx.beginPath();
+    ctx.arc(c, c, p.dot * px, 0, 2 * Math.PI);
+    ctx.fillStyle = pal.disc;
+    ctx.fill();
+  }
+
+  if (p.fix) {
+    ctx.beginPath();
+    ctx.arc(c, c, Math.max(2, 0.08 * px), 0, 2 * Math.PI);
+    ctx.fillStyle = '#e5262b';
+    ctx.fill();
+  }
+}
+
+// ---------- Presets (color + style; geometry adapts to the viewing setup) ----------
+const BASE = { duty: 0.35, width: 34, gap: 2.0, dot: 1.0, blend: 20, ground: 'paper', fix: false };
+const PRESETS = {
+  Aurora: { ...BASE, accent: oklch(0.6, 0.14, 165), drift: 110 },
+  Ember:  { ...BASE, accent: oklch(0.6, 0.17, 45),  drift: -50 },
+  Tide:   { ...BASE, accent: oklch(0.6, 0.14, 215), drift: 55 },
+  Orchid: { ...BASE, accent: oklch(0.6, 0.16, 345), drift: -70, width: 28, gap: 2 },
+  Neon:   { ...BASE, accent: oklch(0.6, 0.2, 330),  drift: -160, ground: 'night' },
+  Lab:    { ...BASE, accent: '#888888', drift: 0, blend: 0, duty: 0.4, width: 114, gap: 2.6, dot: 0, rings: 1, fix: true },
+};
+
+// ---------- State & UI ----------
+const canvas = document.getElementById('c');
+const ranges = ['drift', 'rays', 'duty', 'rings', 'width', 'gap', 'dot', 'blend'];
+const el = Object.fromEntries([...ranges, 'accent', 'fix'].map(id => [id, document.getElementById(id)]));
+let ground = 'paper', fov = 16, exportPx = 1080, current = 'Aurora';
+
+const params = () => ({
+  ...Object.fromEntries(ranges.map(id => [id, +el[id].value])),
+  accent: el.accent.value, fix: el.fix.checked, ground, fov,
+});
+
+const fmt = {
+  drift: v => v + '°', rays: v => v, duty: v => Math.round(v * 100) + '%', rings: v => v,
+  width: v => v + '′', gap: v => v.toFixed(1) + '°', dot: v => v.toFixed(1) + '°', blend: v => v + '°',
+};
+const FOV_NOTE = { 16: 'Image ≈16° wide: laptop at arm’s length', 24: 'Image ≈24° wide: desktop monitor', 36: 'Image ≈36° wide: projected in a room' };
+
+function setSeg(id, v) {
+  document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('on', b.dataset.v == v || b.dataset.px == v));
+}
+
+function draw() {
+  const p = params();
+  for (const k in fmt) document.getElementById(k + 'V').value = fmt[k](p[k]);
+  document.getElementById('widthV').classList.toggle('warn', p.width < 15 || p.width > 60);
+  document.getElementById('gapV').classList.toggle('warn', p.gap < 2);
+
+  const radii = ringRadii(p);
+  const outer = radii.length ? radii[radii.length - 1][1] : fov / 2;
+  const spoke = spokeArcmin(p, outer);
+  const rh = document.getElementById('rayHint');
+  rh.textContent = `Spokes ≈${spoke.toFixed(0)}′ wide at the outer ring` + (spoke > 15 ? ': too thick, add rays' : '');
+  rh.classList.toggle('warn', spoke > 15);
+  document.getElementById('fovHint').textContent = FOV_NOTE[fov];
+
+  const pal = palette(p);
+  const strip = [pal.disc, ...pal.rings].map(c => `<span style="background:${c}"></span>`).join('');
+  document.getElementById('palette').innerHTML = strip;
+  document.getElementById('seedPalette').innerHTML = strip;
+  const S = Math.round(canvas.clientWidth * (window.devicePixelRatio || 1));
+  if (canvas.width !== S) { canvas.width = S; canvas.height = S; }
+  render(canvas.getContext('2d'), S, p);
+}
+
+// Fill in rings/rays for the current viewing setup, then draw.
+function apply(p, name) {
+  const q = { ...p, fov };
+  q.rings = p.rings ?? ringsThatFit(q);
+  q.rays = p.rays ?? suggestedRays(q);
+  for (const k of ranges) el[k].value = q[k];
+  el.accent.value = q.accent;
+  el.fix.checked = q.fix;
+  ground = q.ground;
+  setSeg('groundSeg', ground);
+  current = name;
+  document.querySelectorAll('.preset').forEach(b => b.classList.toggle('on', b.dataset.name === name));
+  draw();
+}
+
+// Random, but only within the ranges where the illusion stays strong.
+function generate() {
+  const r = (a, b) => a + Math.random() * (b - a);
+  const round = (v, s) => +(Math.round(v / s) * s).toFixed(2);
+  apply({
+    accent: oklch(0.6, r(0.1, 0.19), r(0, 360)),
+    drift: round(r(20, 160), 5) * (Math.random() < 0.5 ? -1 : 1),
+    duty: round(r(0.3, 0.42), 0.01),
+    width: Math.round(r(24, 50)),
+    gap: round(r(2, 3), 0.1),
+    dot: round(r(0.6, 1.8), 0.1),
+    blend: Math.round(r(0, 40)),
+    ground: Math.random() < 0.2 ? 'night' : 'paper',
+    fix: false,
+  }, null);
+}
+
+// ---------- Name seed: same text → same colors, every time ----------
+function hashText(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
+  h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
+  h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h1 ^ h2) >>> 0;
+}
+function rng(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function seedColors(text) {
+  const rand = rng(hashText(text.trim().toLowerCase()));
+  const r = (a, b) => a + rand() * (b - a);
+  const hue = r(0, 360);
+  el.accent.value = oklch(0.6, r(0.11, 0.19), hue);
+  el.drift.value = Math.round(r(30, 150) / 5) * 5 * (rand() < 0.5 ? -1 : 1);
+  el.blend.value = Math.round(r(8, 36));
+  clearPreset();
+  draw();
+}
+const seedEl = document.getElementById('seed');
+seedEl.addEventListener('input', () => { if (seedEl.value.trim()) seedColors(seedEl.value); });
+
+const presetsEl = document.getElementById('presets');
+for (const name in PRESETS) {
+  const b = document.createElement('button');
+  b.className = 'preset';
+  b.dataset.name = name;
+  const thumb = document.createElement('canvas');
+  thumb.width = thumb.height = 176;
+  const t = { ...PRESETS[name], fov: 16 };
+  t.rings = t.rings ?? ringsThatFit(t);
+  render(thumb.getContext('2d'), 176, { ...t, rays: 48, fix: false });
+  b.append(thumb, name);
+  b.onclick = () => { seedEl.value = ''; apply(PRESETS[name], name); };
+  presetsEl.append(b);
+}
+
+const clearPreset = () => { current = null; document.querySelectorAll('.preset').forEach(b => b.classList.remove('on')); };
+Object.values(el).forEach(e => e.addEventListener('input', () => { clearPreset(); draw(); }));
+document.querySelectorAll('#groundSeg button').forEach(b => b.onclick = () => {
+  ground = b.dataset.v; setSeg('groundSeg', ground); clearPreset(); draw();
+});
+// Changing the viewing setup re-fits rings and rays to keep everything in the effective range.
+document.querySelectorAll('#fovSeg button').forEach(b => b.onclick = () => {
+  fov = +b.dataset.v; setSeg('fovSeg', fov);
+  const p = params();
+  p.rings = ringsThatFit(p);
+  el.rings.value = p.rings;
+  el.rays.value = suggestedRays(p);
+  draw();
+});
+document.querySelectorAll('#res button').forEach(b => b.onclick = () => {
+  exportPx = +b.dataset.px; setSeg('res', exportPx);
+});
+document.getElementById('gen').onclick = () => { seedEl.value = ''; generate(); };
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && !['INPUT', 'BUTTON'].includes(document.activeElement.tagName)) { e.preventDefault(); seedEl.value = ''; generate(); }
+});
+window.addEventListener('resize', draw);
+
+document.getElementById('save').onclick = () => {
+  const off = document.createElement('canvas');
+  off.width = off.height = exportPx;
+  render(off.getContext('2d'), exportPx, params());
+  off.toBlob(blob => {
+    const a = document.createElement('a');
+    const slug = seedEl.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    a.download = `enigma-${slug ? slug + '-' : ''}${fov}deg-${exportPx}.png`;
+    a.href = URL.createObjectURL(blob);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }, 'image/png');
+};
+
+setSeg('fovSeg', fov);
+apply(PRESETS.Aurora, 'Aurora');
+</script>
+</body>
+</html>
