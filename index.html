@@ -145,6 +145,7 @@
       <button data-v="24">Monitor</button>
       <button data-v="36">Projector</button>
     </div>
+    <div class="field"><div class="field-head"><span>Viewing angle</span><output id="fovV"></output></div><input id="fov" type="range" min="8" max="48" step="1" value="16"></div>
     <div class="hint" id="fovHint"></div>
   </div>
 
@@ -351,7 +352,8 @@ const fmt = {
   drift: v => v + '°', rays: v => v, duty: v => Math.round(v * 100) + '%', rings: v => v,
   width: v => v + '′', gap: v => v.toFixed(1) + '°', dot: v => v.toFixed(1) + '°', blend: v => v + '°',
 };
-const FOV_NOTE = { 16: 'Image ≈16° wide: laptop at arm’s length', 24: 'Image ≈24° wide: desktop monitor', 36: 'Image ≈36° wide: projected in a room' };
+const FOV_NOTE = { 16: 'laptop at arm’s length', 24: 'desktop monitor', 36: 'projected in a room' };
+const fovNote = v => `Image ≈${v}° wide` + (FOV_NOTE[v] ? `: ${FOV_NOTE[v]}` : '');
 
 function setSeg(id, v) {
   document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('on', b.dataset.v == v || b.dataset.px == v));
@@ -369,7 +371,8 @@ function draw() {
   const rh = document.getElementById('rayHint');
   rh.textContent = `Spokes ≈${spoke.toFixed(0)}′ wide at the outer ring` + (spoke > 15 ? ': too thick, add rays' : '');
   rh.classList.toggle('warn', spoke > 15);
-  document.getElementById('fovHint').textContent = FOV_NOTE[fov];
+  document.getElementById('fovHint').textContent = fovNote(fov);
+  document.getElementById('fovV').value = fov + '°';
 
   const pal = palette(p);
   const strip = [pal.disc, ...pal.rings].map(c => `<span style="background:${c}"></span>`).join('');
@@ -468,14 +471,17 @@ document.querySelectorAll('#groundSeg button').forEach(b => b.onclick = () => {
   ground = b.dataset.v; setSeg('groundSeg', ground); clearPreset(); draw();
 });
 // Changing the viewing setup re-fits rings and rays to keep everything in the effective range.
-document.querySelectorAll('#fovSeg button').forEach(b => b.onclick = () => {
-  fov = +b.dataset.v; setSeg('fovSeg', fov);
+function setFov(v) {
+  fov = +v; setSeg('fovSeg', fov);
+  document.getElementById('fov').value = fov;
   const p = params();
   p.rings = ringsThatFit(p);
   el.rings.value = p.rings;
   el.rays.value = suggestedRays(p);
   draw();
-});
+}
+document.querySelectorAll('#fovSeg button').forEach(b => b.onclick = () => setFov(b.dataset.v));
+document.getElementById('fov').addEventListener('input', e => setFov(e.target.value));
 document.querySelectorAll('#res button').forEach(b => b.onclick = () => {
   exportPx = +b.dataset.px; setSeg('res', exportPx);
 });
